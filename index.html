@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoGest - Sistema de Oficina</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #3498db;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --light: #ecf0f1;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        
+        h1, h2 { color: var(--primary); border-bottom: 2px solid var(--secondary); padding-bottom: 10px; }
+        
+        /* Grid do Formulário */
+        .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .full-width { grid-column: 1 / -1; }
+        
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        textarea { height: 100px; resize: vertical; }
+
+        button { padding: 12px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-add { background: var(--success); color: white; width: 100%; font-size: 1.1em; }
+        .btn-report { background: var(--primary); color: white; margin-top: 10px; }
+        button:hover { opacity: 0.8; }
+
+        /* Filtros e Tabela */
+        .controls { background: var(--light); padding: 15px; border-radius: 4px; margin: 20px 0; display: flex; gap: 10px; align-items: flex-end; }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #ddd; font-size: 0.9em; }
+        th { background: var(--primary); color: white; }
+        tr:hover { background: #f1f1f1; }
+
+        @media print {
+            .no-print { display: none; }
+            body { background: white; }
+            .container { box-shadow: none; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🛠️ AutoGest - Gestão de Oficina</h1>
+
+    <section class="no-print">
+        <h2>Novo Registo de Serviço</h2>
+        <form id="serviceForm" class="grid-form">
+            <div>
+                <label>Proprietário:</label>
+                <input type="text" id="proprietario" required placeholder="Ex: João Silva">
+            </div>
+            <div>
+                <label>Marca da Viatura:</label>
+                <input type="text" id="marca" required placeholder="Ex: Toyota Hilux">
+            </div>
+            <div>
+                <label>Telemóvel:</label>
+                <input type="tel" id="telemovel" required>
+            </div>
+            <div>
+                <label>Matrícula:</label>
+                <input type="text" id="matricula" required placeholder="Ex: AA-00-00">
+            </div>
+            <div>
+                <label>Data de Entrada:</label>
+                <input type="date" id="dataEntrada" required>
+            </div>
+            <div>
+                <label>Tipo de Avaria:</label>
+                <select id="tipoAvaria">
+                    <option value="Mecânica">Mecânica</option>
+                    <option value="Elétrica">Elétrica</option>
+                    <option value="Chapa/Pintura">Chapa/Pintura</option>
+                    <option value="Revisão">Revisão Geral</option>
+                </select>
+            </div>
+            <div>
+                <label>Custo (MT/R$):</label>
+                <input type="number" id="custo" step="0.01" required>
+            </div>
+            <div>
+                <label>Previsão de Saída:</label>
+                <input type="date" id="dataSaida">
+            </div>
+            <div class="full-width">
+                <label>Descrição (Estado, Mecânico, Peças):</label>
+                <textarea id="descricao" placeholder="Detalhes sobre o estado da viatura, mecânico responsável e lista de peças necessárias..."></textarea>
+            </div>
+            <div class="full-width">
+                <button type="submit" class="btn-add">Adicionar Serviço</button>
+            </div>
+        </form>
+    </section>
+
+    <hr class="no-print">
+
+    <section>
+        <h2>Histórico de Serviços</h2>
+        <div class="controls no-print">
+            <div style="flex-grow: 1;">
+                <label>Filtrar por Proprietário:</label>
+                <input type="text" id="filterUser" placeholder="Digite o nome..." onkeyup="renderTable()">
+            </div>
+            <div>
+                <label>Mês do Relatório:</label>
+                <input type="month" id="reportMonth">
+            </div>
+            <button class="btn-report" onclick="generateMonthlyReport()">Gerar Relatório Mensal</button>
+        </div>
+
+        <div class="table-container">
+            <table id="servicesTable">
+                <thead>
+                    <tr>
+                        <th>Proprietário</th>
+                        <th>Viatura (Matrícula)</th>
+                        <th>Entrada</th>
+                        <th>Avaria</th>
+                        <th>Custo</th>
+                        <th>Status</th>
+                        <th class="no-print">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script>
+    let services = JSON.parse(localStorage.getItem('oficina_services')) || [];
+
+    const form = document.getElementById('serviceForm');
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        
+        const newService = {
+            id: Date.now(),
+            proprietario: document.getElementById('proprietario').value,
+            marca: document.getElementById('marca').value,
+            telemovel: document.getElementById('telemovel').value,
+            matricula: document.getElementById('matricula').value,
+            dataEntrada: document.getElementById('dataEntrada').value,
+            tipoAvaria: document.getElementById('tipoAvaria').value,
+            custo: document.getElementById('custo').value,
+            dataSaida: document.getElementById('dataSaida').value,
+            descricao: document.getElementById('descricao').value
+        };
+
+        services.push(newService);
+        saveData();
+        form.reset();
+        renderTable();
+    });
+
+    function saveData() {
+        localStorage.setItem('oficina_services', JSON.stringify(services));
+    }
+
+    function deleteService(id) {
+        if(confirm('Tem certeza que deseja remover este registo?')) {
+            services = services.filter(s => s.id !== id);
+            saveData();
+            renderTable();
+        }
+    }
+
+    function renderTable() {
+        const filterValue = document.getElementById('filterUser').value.toLowerCase();
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+
+        const filtered = services.filter(s => s.proprietario.toLowerCase().includes(filterValue));
+
+        filtered.forEach(s => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${s.proprietario}<br><small>${s.telemovel}</small></td>
+                    <td>${s.marca} <strong>(${s.matricula})</strong></td>
+                    <td>${s.dataEntrada}</td>
+                    <td>${s.tipoAvaria}</td>
+                    <td>${parseFloat(s.custo).toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                    <td>${s.dataSaida ? 'Saída: ' + s.dataSaida : 'Em oficina'}</td>
+                    <td class="no-print">
+                        <button onclick="deleteService(${s.id})" style="background:var(--danger); color:white; padding:5px 10px; font-size:0.8em;">Excluir</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    function generateMonthlyReport() {
+        const selectedMonth = document.getElementById('reportMonth').value; // Formato YYYY-MM
+        if(!selectedMonth) {
+            alert("Por favor, selecione um mês para o relatório.");
+            return;
+        }
+
+        const reportData = services.filter(s => s.dataEntrada.startsWith(selectedMonth));
+        
+        if(reportData.length === 0) {
+            alert("Nenhum serviço encontrado para este mês.");
+            return;
+        }
+
+        // Simples lógica de impressão de relatório
+        window.print();
+    }
+
+    // Inicializar tabela
+    renderTable();
+</script>
+
+</body>
+</html>
